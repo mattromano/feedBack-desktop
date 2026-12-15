@@ -165,6 +165,17 @@ test('auto engages on the pitch-pedal tone with its interval and mix, then lets 
     assert.equal(r.w.autoEngaged, false);
 });
 
+test('gear data is fetched for .feedpak songs too, not for PSARCs', async () => {
+    const fp = run({ filename: 'starter/song.feedpak', tones: { solo: { semitones: 12, mix: 1 } } });
+    fp.handlers['song:ready']();
+    await flush(); await flush();
+    assert.equal(fp.fetched.length, 1);
+    const ps = run({ filename: 'breablow_p.psarc' });
+    ps.handlers['song:ready']();
+    await flush(); await flush();
+    assert.equal(ps.fetched.length, 0);
+});
+
 test('a manual toggle wins until the tone changes', async () => {
     const r = run({ tones: { solo: { semitones: 12, mix: 1 } },
         changes: [{ t: 30, name: 'solo' }, { t: 45, name: 'dist' }, { t: 60, name: 'solo' }] });

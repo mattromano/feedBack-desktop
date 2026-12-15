@@ -15,7 +15,7 @@
 //     pedal (also CC 4) doesn't move it.
 //   - Auto: switches on by itself while the song's current Rocksmith tone uses a pitch pedal
 //     (Pedal_MultiPitch, Pedal_OctaveUp, Pedal_Octavius, Rack_StudioPitch...), with that pedal's
-//     interval and mix (read from the .sloppak by routes.py). Songs without gear data fall back
+//     interval and mix (read from the .sloppak / .feedpak by routes.py). Songs without gear data fall back
 //     to tone names ("whammy", "8va", "8vb"). A manual toggle wins until the next tone change.
 //   - Pinned sections (per song + arrangement, saved locally): "Pin" stores the current mode and
 //     mix for the chart section you're in, and Auto engages there. Covers whammy parts the
@@ -269,7 +269,7 @@
         autoTone = null;
         manualOverrideTone = null;
         const { filename, arrangement } = songContext();
-        if (filename && /\.sloppak\/?$/i.test(filename)) {
+        if (filename && /\.(sloppak|feedpak)\/?$/i.test(filename)) {
             try {
                 const r = await fetch('/api/plugins/whammy/song_pitch?filename=' + encodeURIComponent(filename)
                     + '&arrangement=' + encodeURIComponent(arrangement));

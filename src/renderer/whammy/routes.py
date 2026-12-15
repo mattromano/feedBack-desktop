@@ -3,7 +3,8 @@
 GET /api/plugins/whammy/song_pitch?filename=...&arrangement=...
   -> {"base": "<tone>", "tones": {"<tone name>": {semitones, mix, gear, slot}}, "source": "gear"}
 
-Only .sloppak songs carry tone definitions; anything else answers with no tones.
+Only .sloppak / .feedpak songs (same zip layout) carry tone definitions; anything else
+answers with no tones.
 """
 
 from __future__ import annotations
@@ -69,7 +70,7 @@ def setup(app, context):
         if dlc is None or not filename:
             return empty
         song = (dlc / filename).resolve()
-        if dlc.resolve() not in song.parents or song.suffix.lower() != ".sloppak" or not song.exists():
+        if dlc.resolve() not in song.parents or song.suffix.lower() not in (".sloppak", ".feedpak") or not song.exists():
             return empty
         try:
             return song_pitch(song, arrangement, tone_pitch)
