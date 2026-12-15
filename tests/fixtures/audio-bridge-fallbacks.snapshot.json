@@ -304,6 +304,23 @@
       "ret": 0,
       "logs": []
     },
+    "audio:getWhammy": {
+      "kind": "handle",
+      "ret": {
+        "supported": false,
+        "enabled": false,
+        "heelCents": 0,
+        "toeCents": 0,
+        "position": 0,
+        "mix": 1,
+        "windowMs": 0,
+        "cents": 0,
+        "ratio": 1,
+        "active": false,
+        "latencyMs": 0
+      },
+      "logs": []
+    },
     "audio:isAudioRunning": {
       "kind": "handle",
       "ret": false,
@@ -646,6 +663,11 @@
     "audio:setTonePolish": {
       "kind": "handle",
       "ret": "<undefined>",
+      "logs": []
+    },
+    "audio:setWhammy": {
+      "kind": "handle",
+      "ret": false,
       "logs": []
     },
     "audio:startAudio": {
@@ -1027,6 +1049,28 @@
       "kind": "handle",
       "threw": "boom:getStreamUnderflowCount",
       "logs": []
+    },
+    "audio:getWhammy": {
+      "kind": "handle",
+      "ret": {
+        "supported": false,
+        "enabled": false,
+        "heelCents": 0,
+        "toeCents": 0,
+        "position": 0,
+        "mix": 1,
+        "windowMs": 0,
+        "cents": 0,
+        "ratio": 1,
+        "active": false,
+        "latencyMs": 0
+      },
+      "logs": [
+        [
+          "warn",
+          "[audio] getWhammy failed: boom:getWhammy"
+        ]
+      ]
     },
     "audio:isAudioRunning": {
       "kind": "handle",
@@ -1429,6 +1473,11 @@
       "threw": "boom:setTonePolish",
       "logs": []
     },
+    "audio:setWhammy": {
+      "kind": "handle",
+      "ret": false,
+      "logs": []
+    },
     "audio:startAudio": {
       "kind": "handle",
       "threw": "boom:startAudio",
@@ -1728,6 +1777,11 @@
     "audio:getStreamUnderflowCount": {
       "kind": "handle",
       "ret": "ret:getStreamUnderflowCount:0",
+      "logs": []
+    },
+    "audio:getWhammy": {
+      "kind": "handle",
+      "ret": "ret:getWhammy:0",
       "logs": []
     },
     "audio:isAudioRunning": {
@@ -2072,6 +2126,11 @@
     "audio:setTonePolish": {
       "kind": "handle",
       "ret": "<undefined>",
+      "logs": []
+    },
+    "audio:setWhammy": {
+      "kind": "handle",
+      "ret": false,
       "logs": []
     },
     "audio:startAudio": {

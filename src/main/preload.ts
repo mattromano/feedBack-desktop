@@ -290,6 +290,20 @@ const feedBackDesktopApi = {
             ipcRenderer.invoke('audio:setLivePitch', payload),
         getLivePitch: (): Promise<{ supported: boolean; cents: number; windowMs: number; ratio: number; latencyMs: number }> =>
             ipcRenderer.invoke('audio:getLivePitch'),
+        // Whammy pedal (after note detection, before the amp). Partial updates:
+        // send only the keys that changed (a pedal sweep sends `position`).
+        setWhammy: (payload: {
+            enabled?: boolean;
+            heelCents?: number;
+            toeCents?: number;
+            position?: number;
+            mix?: number;
+            windowMs?: number;
+        }): Promise<boolean> => ipcRenderer.invoke('audio:setWhammy', payload),
+        getWhammy: (): Promise<{
+            supported: boolean; enabled: boolean; heelCents: number; toeCents: number; position: number;
+            mix: number; windowMs: number; cents: number; ratio: number; active: boolean; latencyMs: number;
+        }> => ipcRenderer.invoke('audio:getWhammy'),
 
         // Metering (polled at 60fps from renderer)
         getLevels: () => ipcRenderer.invoke('audio:getLevels'),
