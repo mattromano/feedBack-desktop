@@ -63,10 +63,16 @@ void LivePitchShifter::reset()
     reportedLatency.store(0.0f, std::memory_order_relaxed);
 }
 
+void LivePitchShifter::setMaxShiftCents(float cents)
+{
+    if (! std::isfinite(cents)) cents = kMaxShiftCents;
+    maxShiftCents = std::clamp(std::abs(cents), 0.0f, kMaxRangeCents);
+}
+
 void LivePitchShifter::setShiftCents(float cents)
 {
     if (! std::isfinite(cents)) cents = 0.0f;
-    targetCents.store(std::clamp(cents, -kMaxShiftCents, kMaxShiftCents), std::memory_order_relaxed);
+    targetCents.store(std::clamp(cents, -maxShiftCents, maxShiftCents), std::memory_order_relaxed);
 }
 
 void LivePitchShifter::setWindowMs(float ms)
@@ -91,11 +97,14 @@ float LivePitchShifter::readHermite(double delay) const noexcept
     return ((c3 * t + c2) * t + c1) * t + y0;
 }
 
-void LivePitchShifter::updateGrainGeometry() noexcept
+void LivePitchShifter::updateGrainGeometry(double targetRatio) noexcept
 {
     const double window = sr * (double) windowMs.load(std::memory_order_relaxed) / 1000.0;
     searchSpan = std::max(sr * kMinSearchSeconds, window * kSearchWindowFraction);
-    const double drift = std::abs(1.0 - ratio);
+    // Size grains for the larger of the running and the target drift: while the
+    // ratio glides (a whammy sweep) a grain sized for the old ratio would drift
+    // past its window and pin a tap against the minimum delay.
+    const double drift = std::max(std::abs(1.0 - ratio), std::abs(1.0 - targetRatio));
     grainLen = drift > 1.0e-9 ? std::min(window / drift, maxGrain) : maxGrain;
     grainLen = std::max(grainLen, 2.0 * (double) corrLen);
     windowSpan = drift * grainLen;
@@ -210,7 +219,7 @@ void LivePitchShifter::process(float* mono, int numSamples) noexcept
     active.store(true, std::memory_order_relaxed);
     const double targetRatio = engaged ? std::pow(2.0, (double) cents / 1200.0) : ratio;
 
-    updateGrainGeometry();
+    updateGrainGeometry(targetRatio);
     if (! tapsPrimed)
     {
         phase = 0.0;

@@ -134,6 +134,8 @@ using slopsmith::addon::SetStreamOutputDevice;
 using slopsmith::addon::SetTonePolish;
 using slopsmith::addon::SetLivePitch;
 using slopsmith::addon::GetLivePitch;
+using slopsmith::addon::SetWhammy;
+using slopsmith::addon::GetWhammy;
 using slopsmith::addon::StartAudio;
 using slopsmith::addon::StartBacking;
 using slopsmith::addon::StopAudio;
@@ -368,6 +370,8 @@ static Napi::Object InitModule(Napi::Env env, Napi::Object exports)
     exports.Set("setTonePolish", Napi::Function::New(env, SetTonePolish));
     exports.Set("setLivePitch", Napi::Function::New(env, SetLivePitch));
     exports.Set("getLivePitch", Napi::Function::New(env, GetLivePitch));
+    exports.Set("setWhammy", Napi::Function::New(env, SetWhammy));
+    exports.Set("getWhammy", Napi::Function::New(env, GetWhammy));
 
     // Metering
     exports.Set("getLevels", Napi::Function::New(env, GetLevels));

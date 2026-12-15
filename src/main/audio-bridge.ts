@@ -850,6 +850,37 @@ export function initAudioBridge(): void {
         }
     });
 
+    // Whammy pedal: a second pitch shifter after the note detectors and before
+    // the tone chain (scoring hears the fretted notes, the amp the shifted ones).
+    // Every key is optional and keeps its current value when absent, so a pedal
+    // sweep sends only `position`. Intervals clamp to +/-2400 cents engine-side,
+    // position and mix to 0..1. Fail-soft: resolves false on a downlevel addon,
+    // a malformed payload or a native throw, never rejects.
+    ipcMain.handle('audio:setWhammy', (_event, payload: Record<string, unknown>) => {
+        if (!payload || typeof payload !== 'object') return false;
+        const clean: Record<string, number | boolean> = {};
+        if (payload.enabled !== undefined) {
+            if (typeof payload.enabled !== 'boolean') return false;
+            clean.enabled = payload.enabled;
+        }
+        for (const key of ['heelCents', 'toeCents', 'position', 'mix', 'windowMs']) {
+            const v = payload[key];
+            if (v === undefined) continue;
+            if (typeof v !== 'number' || !Number.isFinite(v)) return false;
+            clean[key] = v;
+        }
+        return callAddon('setWhammy', false, clean) !== false;
+    });
+    // { supported, enabled, heelCents, toeCents, position, mix, windowMs, cents,
+    // ratio, active, latencyMs }; supported:false on an addon without the whammy.
+    ipcMain.handle('audio:getWhammy', () => {
+        const off = {
+            supported: false, enabled: false, heelCents: 0, toeCents: 0, position: 0, mix: 1,
+            windowMs: 0, cents: 0, ratio: 1, active: false, latencyMs: 0,
+        };
+        return callAddon('getWhammy', off) ?? off;
+    });
+
     // ── Metering ───────────────────────────────────────────────────────────
 
     ipcMain.handle('audio:getLevels', () => {

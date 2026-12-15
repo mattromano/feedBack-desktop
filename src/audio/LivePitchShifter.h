@@ -26,7 +26,8 @@
 class LivePitchShifter
 {
 public:
-    static constexpr float kMaxShiftCents = 500.0f;   // +/- 5 semitones
+    static constexpr float kMaxShiftCents = 500.0f;   // +/- 5 semitones (default range)
+    static constexpr float kMaxRangeCents = 2400.0f;  // widest range setMaxShiftCents allows
     static constexpr float kMinWindowMs = 6.0f;
     static constexpr float kMaxWindowMs = 40.0f;
     static constexpr float kDefaultWindowMs = 14.0f;
@@ -34,6 +35,11 @@ public:
 
     void prepare(double sampleRate, int maxBlockSize);
     void reset();
+
+    // Widen (or narrow) the clamp applied by setShiftCents, up to +/-kMaxRangeCents.
+    // Call before prepare(); the delay line is sized for the widest range anyway.
+    void setMaxShiftCents(float cents);
+    float getMaxShiftCents() const { return maxShiftCents; }
 
     void setShiftCents(float cents);
     float getShiftCents() const { return targetCents.load(std::memory_order_relaxed); }
@@ -66,13 +72,14 @@ private:
     float readHermite(double delay) const noexcept;
     double chooseStartDelay(double otherDelay, double lo, double hi) const noexcept;
     void restartTap(Tap& tap, const Tap& other) noexcept;
-    void updateGrainGeometry() noexcept;
+    void updateGrainGeometry(double targetRatio) noexcept;
 
     double sr = 48000.0;
     std::vector<float> line;     // circular delay line (power-of-two size)
     uint64_t mask = 0;
     uint64_t writeIndex = 0;     // absolute count of samples written
 
+    float maxShiftCents = kMaxShiftCents;
     std::atomic<float> targetCents{0.0f};
     std::atomic<float> windowMs{kDefaultWindowMs};
     std::atomic<bool> active{false};

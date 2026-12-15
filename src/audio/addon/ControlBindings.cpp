@@ -228,6 +228,62 @@ Napi::Value GetLivePitch(const Napi::CallbackInfo& info)
     return obj;
 }
 
+// Whammy pedal: WhammyShifter in SourceChain, after the note detectors and
+// before the tone chain. setWhammy({ enabled, heelCents, toeCents, position,
+// mix, windowMs }): every key is optional and keeps its current value when
+// absent (so a pedal sweep can send only `position`); intervals clamp to
+// +/-2400 cents, position and mix to 0..1. Non-finite numbers are treated as
+// absent; a non-object is a clean no-op.
+Napi::Value SetWhammy(const Napi::CallbackInfo& info)
+{
+    auto env = info.Env();
+    auto liveEngine = snapshotEngine();
+    if (!liveEngine || info.Length() < 1 || !info[0].IsObject())
+        return Napi::Boolean::New(env, false);
+
+    auto o = info[0].As<Napi::Object>();
+    auto p = liveEngine->getWhammy();
+    auto num = [&o](const char* key, float current) {
+        if (!o.Has(key)) return current;
+        auto v = o.Get(key);
+        if (!v.IsNumber()) return current;
+        const double d = v.As<Napi::Number>().DoubleValue();
+        return std::isfinite(d) ? (float) d : current;
+    };
+    if (o.Has("enabled") && o.Get("enabled").IsBoolean())
+        p.enabled = o.Get("enabled").As<Napi::Boolean>().Value();
+    p.heelCents = num("heelCents", p.heelCents);
+    p.toeCents = num("toeCents", p.toeCents);
+    p.position = num("position", p.position);
+    p.mix = num("mix", p.mix);
+    p.windowMs = num("windowMs", p.windowMs);
+    liveEngine->setWhammy(p);
+    return Napi::Boolean::New(env, true);
+}
+
+// { supported, enabled, heelCents, toeCents, position, mix, windowMs, cents,
+//   ratio, active, latencyMs }: cents is the interval requested right now,
+// ratio the pitch ratio running, latencyMs the wet path's added delay.
+Napi::Value GetWhammy(const Napi::CallbackInfo& info)
+{
+    auto env = info.Env();
+    auto obj = Napi::Object::New(env);
+    auto liveEngine = snapshotEngine();
+    obj.Set("supported", true);
+    const WhammyShifter::Params p = liveEngine ? liveEngine->getWhammy() : WhammyShifter::Params{};
+    obj.Set("enabled", p.enabled);
+    obj.Set("heelCents", p.heelCents);
+    obj.Set("toeCents", p.toeCents);
+    obj.Set("position", p.position);
+    obj.Set("mix", p.mix);
+    obj.Set("windowMs", p.windowMs);
+    obj.Set("cents", liveEngine ? liveEngine->getWhammyCents() : 0.0f);
+    obj.Set("ratio", liveEngine ? liveEngine->getWhammyRatio() : 1.0f);
+    obj.Set("active", liveEngine ? liveEngine->isWhammyActive() : false);
+    obj.Set("latencyMs", liveEngine ? liveEngine->getWhammyLatencyMs() : 0.0);
+    return obj;
+}
+
 Napi::Value IsMonitorMuted(const Napi::CallbackInfo& info)
 {
     auto liveEngine = snapshotEngine();
