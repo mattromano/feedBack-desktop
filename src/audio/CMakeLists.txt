@@ -6,6 +6,7 @@ set(AUDIO_SOURCES
     NoiseGate.cpp
     TonePolish.cpp
     LivePitchShifter.cpp
+    WhammyShifter.cpp
     AudioEngine.cpp
     engine/StreamSink.cpp
     engine/BackingPlayer.cpp

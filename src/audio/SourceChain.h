@@ -3,6 +3,7 @@
 #include "NoiseGate.h"
 #include "TonePolish.h"
 #include "LivePitchShifter.h"
+#include "WhammyShifter.h"
 #include "SignalChain.h"
 #include "GainSanitize.h"
 #include "PitchDetector.h"
@@ -146,6 +147,20 @@ public:
         return sr > 0.0 ? livePitch.getLatencySamples() * 1000.0 / sr : 0.0;
     }
 
+    // Whammy pedal (see WhammyShifter.h). Applied after the note detectors and
+    // before the tone chain, so scoring and the tuner hear the dry guitar while
+    // the amp hears the shifted one. Stacks with the live pitch shift.
+    void setWhammy(const WhammyShifter::Params& p) { whammy.setParams(p); }
+    WhammyShifter::Params getWhammy() const { return whammy.getParams(); }
+    float getWhammyCents() const { return whammy.getTargetCents(); }
+    float getWhammyRatio() const { return whammy.getCurrentRatio(); }
+    bool isWhammyActive() const { return whammy.isActive(); }
+    double getWhammyLatencyMs() const
+    {
+        const double sr = sampleRate.load(std::memory_order_relaxed);
+        return sr > 0.0 ? whammy.getLatencySamples() * 1000.0 / sr : 0.0;
+    }
+
     // Sanitized (see GainSanitize.h) so NaN/Inf from the JS bridge can't
     // reach the audio thread via either the legacy or the indexed API.
     void setInputGain(float gain) { inputGain.store(slopsmith::sanitizeMasterGain(gain)); }
@@ -248,6 +263,7 @@ private:
     NoiseGate noiseGate;
     TonePolish tonePolish;
     LivePitchShifter livePitch;
+    WhammyShifter whammy;
     NoiseGate dryTunerGate;  // mirrors noiseGate's settings for the dry tuner feed
     ChordScorer chordScorer;
     NoteVerifier noteVerifier;  // constructed with *this as the InputRingReader

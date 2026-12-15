@@ -48,6 +48,7 @@ void SourceChain::prepare(double sr, int blockSize)
     dryTunerGate.prepare(sr, blockSize);
     tonePolish.prepare(sr);
     livePitch.prepare(sr, blockSize);
+    whammy.prepare(sr, blockSize);
 }
 
 void SourceChain::releaseResources()
@@ -290,6 +291,17 @@ void SourceChain::processBlock(const float* const* inputData, int numInputChanne
                 pushRawAudioFrame(scratchPtr, numSamples);
             }
         }
+    }
+
+    // Whammy pedal: after every detector feed above (they judge the dry, fretted
+    // notes), before the amp chain (which hears the shifted guitar). Bit-exact
+    // no-op while off.
+    if (effectiveOutputChannels > 0 && filledOutputChannels > 0)
+    {
+        whammy.process(buffer.getWritePointer(0), numSamples);
+        if (whammy.isActive())
+            for (int ch = 1; ch < filledOutputChannels; ++ch)
+                buffer.copyFrom(ch, 0, buffer, 0, 0, numSamples);
     }
 
     // Process through signal chain (VSTs, NAM, IR)

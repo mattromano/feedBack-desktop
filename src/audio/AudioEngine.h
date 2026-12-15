@@ -217,6 +217,14 @@ public:
     float getLivePitchRatio() const { return source0().getLivePitchRatio(); }
     double getLivePitchLatencyMs() const { return source0().getLivePitchLatencyMs(); }
 
+    // Whammy pedal on the default source (after the detectors, before the amp).
+    void setWhammy(const WhammyShifter::Params& p) { source0().setWhammy(p); }
+    WhammyShifter::Params getWhammy() const { return source0().getWhammy(); }
+    float getWhammyCents() const { return source0().getWhammyCents(); }
+    float getWhammyRatio() const { return source0().getWhammyRatio(); }
+    bool isWhammyActive() const { return source0().isWhammyActive(); }
+    double getWhammyLatencyMs() const { return source0().getWhammyLatencyMs(); }
+
     // Backing track — transport moved to engine/BackingPlayer (TLC phase 3);
     // the volume fader + level meter stay engine-side (mix policy).
     void setBackingVolume(float vol) { backingVolume.store(slopsmith::sanitizeMasterGain(vol)); }
