@@ -24,7 +24,7 @@ function helpers() {
 
 const flush = () => new Promise((r) => setImmediate(r));
 
-function run({ saved = {}, tones = {}, base = 'dist', changes = [], source = 'gear', filename = 'RATM.sloppak' } = {}) {
+function run({ saved = {}, tones = {}, base = 'dist', changes = [], sections = [], pins = null, source = 'gear', filename = 'RATM.sloppak', screen = { player: true } } = {}) {
     const calls = [];
     const shortcuts = [];
     const handlers = {};
@@ -32,6 +32,7 @@ function run({ saved = {}, tones = {}, base = 'dist', changes = [], source = 'ge
     const timeouts = [];
     const clock = { t: 0 };
     const store = { whammy: JSON.stringify(saved) };
+    if (pins) store['whammy.pins'] = JSON.stringify(pins);
     const window = {
         feedBackDesktop: {
             audio: {
@@ -43,6 +44,7 @@ function run({ saved = {}, tones = {}, base = 'dist', changes = [], source = 'ge
             getTime: () => clock.t,
             getToneBase: () => base,
             getToneChanges: () => changes,
+            getSections: () => sections,
             getSongInfo: () => ({ arrangement: 'Lead' }),
         },
         _currentSongFile: filename,
@@ -55,7 +57,11 @@ function run({ saved = {}, tones = {}, base = 'dist', changes = [], source = 'ge
         window,
         console: { log() {}, warn() {} },
         localStorage: { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = v; } },
-        document: { getElementById: () => null, createElement: () => ({}) },
+        document: {
+            getElementById: (id) => (id === 'player'
+                ? { classList: { contains: (c) => c === 'active' && screen.player } } : null),
+            createElement: () => ({}),
+        },
         navigator: {},
         fetch: (url) => { fetched.push(url); return Promise.resolve({ ok: true, json: () => Promise.resolve({ base, tones, source }) }); },
         setInterval: (fn, ms) => { intervals.push({ fn, ms }); return intervals.length; },
@@ -68,7 +74,7 @@ function run({ saved = {}, tones = {}, base = 'dist', changes = [], source = 'ge
     vm.runInNewContext(SRC, ctx);
     const tick = () => intervals.find((i) => i.ms === 50).fn();
     const runTimeouts = () => { while (timeouts.length) timeouts.shift().fn(); };
-    return { window, calls, shortcuts, handlers, clock, store, fetched, tick, runTimeouts, w: window.__whammy };
+    return { window, calls, shortcuts, handlers, clock, store, fetched, tick, runTimeouts, screen, w: window.__whammy };
 }
 
 test('toneAt: last change at or before t, else the base tone', () => {
@@ -110,6 +116,15 @@ test('engineParams: modes, mix, pedal position and auto tones', () => {
     assert.equal(engineParams(st, auto, 0.5).heelCents, 0);
     assert.equal(engineParams(st, auto, 0.5).mix, 0.75);
     assert.equal(engineParams({ ...st, on: false }, null, null).enabled, false);
+});
+
+test('sectionAt: the section playing at t, keyed by its start time', () => {
+    const { sectionAt } = helpers();
+    const secs = [{ name: 'intro', time: 0 }, { name: 'solo', start_time: 120.5 }, { name: 'outro', time: 150 }];
+    assert.equal(sectionAt(secs, 10).name, 'intro');
+    assert.deepEqual({ ...sectionAt(secs, 121) }, { key: '120.50', name: 'solo' });
+    assert.equal(sectionAt(secs, 200).name, 'outro');
+    assert.equal(sectionAt([], 5), null);
 });
 
 test('matchMidi: CC and note bindings, device and channel filters', () => {
@@ -182,22 +197,51 @@ test('auto off: no engagement; turning auto off releases an auto-engaged pedal',
     assert.equal(r2.w.state.on, false);
 });
 
-test('song stop releases an auto-engaged pedal', async () => {
+test('song stop releases an auto-engaged pedal; playing again re-engages without a reload', async () => {
+    const r = run({ tones: { solo: { semitones: 12, mix: 1 } }, changes: [{ t: 30, name: 'solo' }] });
+    r.handlers['song:ready']();
+    await flush(); await flush();
+    r.clock.t = 31; r.tick();
+    assert.equal(r.calls.at(-1).enabled, true);
+    r.handlers['song:stop']();                  // Stop in the player: back to 0, no new song:ready
+    assert.equal(r.calls.at(-1).enabled, false);
+    r.clock.t = 0; r.tick();
+    assert.equal(r.w.state.on, false);
+    r.clock.t = 31; r.tick();
+    assert.equal(r.w.state.on, true, "the song's tones survive a stop");
+    assert.equal(r.fetched.length, 1);
+});
+
+test('auto only acts on the player screen', async () => {
     const r = run({ tones: { $song: { semitones: -12, mix: 0.5 } }, base: '' });
     r.handlers['song:ready']();
     await flush(); await flush();
     r.tick();
-    assert.equal(r.calls.at(-1).toeCents, -1200);
-    r.handlers['song:stop']();
+    assert.equal(r.w.state.on, true);
+    r.screen.player = false;                     // back in the library
+    r.tick();
     assert.equal(r.calls.at(-1).enabled, false);
+    r.tick();
+    assert.equal(r.w.state.on, false, 'stays off off the player');
+    r.screen.player = true;
+    r.tick();
+    assert.equal(r.w.state.on, true);
 });
 
 test('W toggles, Shift+W cycles the mode (player scope)', () => {
     const r = run();
     const w = r.shortcuts.find((s) => s.key === 'w');
     const W = r.shortcuts.find((s) => s.key === 'W');
+    const pin = r.shortcuts.find((s) => s.key === 'KeyW');
     assert.equal(w.scope, 'player');
     assert.equal(W.modifiers.shift, true);
+    // core's matcher only checks modifiers that are set: each W shortcut must pin all four so
+    // Ctrl+Shift+W (pin) can't also cycle the mode, and no Alt combo (the Window menu) is used.
+    for (const s of [w, W, pin]) {
+        for (const m of ['ctrl', 'alt', 'shift', 'meta']) assert.equal(typeof s.modifiers[m], 'boolean', `${s.key} ${m}`);
+        assert.equal(s.modifiers.alt, false);
+    }
+    assert.deepEqual([w, W, pin].map((s) => `${s.modifiers.ctrl}${s.modifiers.shift}`), ['falsefalse', 'falsetrue', 'truetrue']);
     w.handler();
     assert.equal(r.calls.at(-1).enabled, true);
     assert.equal(r.calls.at(-1).toeCents, 1200);
@@ -231,6 +275,39 @@ test('expression pedal sweeps position (coalesced); footswitch toggles on press'
     // with a pedal learned the engine gets the pedal position, not a fixed toe
     r.w.toggle();
     assert.equal(r.calls.at(-1).position, 1);
+});
+
+test('a pinned section engages with its saved mode and beats the tone data', async () => {
+    const sections = [{ name: 'verse', time: 0 }, { name: 'solo', time: 100 }, { name: 'outro', time: 130 }];
+    const r = run({ base: 'Distortion', sections,
+        pins: { 'RATM.sloppak|Lead': { '100.00': { heel: 1200, toe: 1200, mix: 0.6, label: 'x' } } } });
+    r.handlers['song:ready']();
+    await flush(); await flush();
+    r.clock.t = 50; r.tick();
+    assert.equal(r.w.state.on, false);
+    r.clock.t = 101; r.tick();
+    assert.equal(r.calls.at(-1).enabled, true);
+    assert.equal(r.calls.at(-1).toeCents, 1200);
+    assert.equal(r.calls.at(-1).mix, 0.6);
+    r.clock.t = 131; r.tick();
+    assert.equal(r.calls.at(-1).enabled, false);
+});
+
+test('Pin saves the current mode for the section playing, per song and arrangement; again unpins', async () => {
+    const sections = [{ name: 'verse', time: 0 }, { name: 'solo', time: 100 }];
+    const r = run({ base: 'Distortion', sections, saved: { mode: 'down1', mix: 0.7 } });
+    r.handlers['song:ready']();
+    await flush(); await flush();
+    r.clock.t = 105; r.tick();
+    r.w.togglePin();
+    const pins = JSON.parse(r.store['whammy.pins']);
+    assert.deepEqual(Object.keys(pins), ['RATM.sloppak|Lead']);
+    assert.equal(pins['RATM.sloppak|Lead']['100.00'].toe, -1200);
+    assert.equal(pins['RATM.sloppak|Lead']['100.00'].mix, 0.7);
+    assert.equal(r.calls.at(-1).enabled, true, 'engages right away');
+    r.w.togglePin();
+    assert.equal(r.store['whammy.pins'], '{}');
+    assert.equal(r.calls.at(-1).enabled, false);
 });
 
 function python() {

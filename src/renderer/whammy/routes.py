@@ -24,7 +24,9 @@ def song_pitch(song: Path, arrangement: str, tone_pitch) -> dict:
 
     man = yaml.safe_load(read("manifest.yaml")) or {}
     arrs = [a for a in man.get("arrangements", []) if isinstance(a, dict) and a.get("file")]
-    pick = [a for a in arrs if (a.get("name") or "") == arrangement] or arrs[:1]
+    # Only the arrangement being played: another part's tones (a bass sub-octave, a
+    # single-tone rhythm part) must not switch the pedal on.
+    pick = [a for a in arrs if (a.get("name") or "") == arrangement]
     out = {"base": "", "tones": {}, "source": "gear"}
     for a in pick:
         try:

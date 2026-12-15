@@ -8,7 +8,8 @@
 //
 // Ways to drive it:
 //   - Player bar: on/off, mode, dry/wet mix, Auto, MIDI learn.
-//   - Keys (player): W toggles, Shift+W cycles the mode.
+//   - Keys (player): W toggles, Shift+W cycles the mode, Ctrl+Shift+W pins / unpins the
+//     current mode to the section playing (Alt+W would open the Window menu on Windows).
 //   - MIDI: learn an expression pedal (CC) to sweep heel -> toe like a real whammy, and a
 //     footswitch (note or CC) to toggle. Bindings remember the device, so a drum kit's hi-hat
 //     pedal (also CC 4) doesn't move it.
@@ -16,6 +17,10 @@
 //     (Pedal_MultiPitch, Pedal_OctaveUp, Pedal_Octavius, Rack_StudioPitch...), with that pedal's
 //     interval and mix (read from the .sloppak by routes.py). Songs without gear data fall back
 //     to tone names ("whammy", "8va", "8vb"). A manual toggle wins until the next tone change.
+//   - Pinned sections (per song + arrangement, saved locally): "Pin" stores the current mode and
+//     mix for the chart section you're in, and Auto engages there. Covers whammy parts the
+//     Rocksmith tone doesn't encode (single-tone songs like Sleep Now in the Fire). A pin beats
+//     the tone data.
 (function () {
     'use strict';
 
@@ -88,6 +93,21 @@
         };
     }
 
+    // The chart section playing at time t: { key, name } (key = start time, stable per chart).
+    function sectionAt(sections, t) {
+        let cur = null;
+        if (Array.isArray(sections)) {
+            for (const s of sections) {
+                if (!s) continue;
+                const st = Number(s.time ?? s.startTime ?? s.start_time ?? s.start);
+                if (!Number.isFinite(st)) continue;
+                if (st <= t + 1e-6) cur = { key: st.toFixed(2), name: String(s.name || '') };
+                else break;
+            }
+        }
+        return cur;
+    }
+
     // A MIDI message against a binding: { kind: 'cc'|'note', ch, num, device }.
     function matchMidi(bind, data, deviceName) {
         if (!bind || !data || data.length < 2) return null;
@@ -103,7 +123,7 @@
     }
 
     if (typeof module !== 'undefined' && module.exports && typeof window === 'undefined') {
-        module.exports = { MODES, WINDOWS, toneAt, pitchFromName, autoParamsFor, engineParams, matchMidi };
+        module.exports = { MODES, WINDOWS, toneAt, sectionAt, pitchFromName, autoParamsFor, engineParams, matchMidi };
         return;
     }
     if (window.__whammy) return;
@@ -146,6 +166,37 @@
     let autoTone = null;            // tone name auto last saw
     let manualOverrideTone = null;  // a manual toggle wins until the tone changes
     let autoEngaged = false;        // auto turned the pedal on (so it may turn it off)
+
+    // Pinned sections: { "<song file>|<arrangement>": { "<section key>": {heel, toe, mix, label, name} } }
+    const PINS_KEY = 'whammy.pins';
+    function loadPins() {
+        try { return JSON.parse(localStorage.getItem(PINS_KEY) || '{}') || {}; } catch (_) { return {}; }
+    }
+    let pins = loadPins();
+    function songPins() {
+        const { filename, arrangement } = songContext();
+        return filename ? (pins[filename + '|' + arrangement] || {}) : {};
+    }
+    let curSection = null;          // { key, name } playing now
+    function togglePin() {
+        const { filename, arrangement } = songContext();
+        if (!filename || !curSection) { flash('No section here'); return; }
+        const k = filename + '|' + arrangement;
+        const sp = Object.assign({}, pins[k] || {});
+        if (sp[curSection.key]) {
+            delete sp[curSection.key];
+            flash('Unpinned ' + (curSection.name || 'section'));
+        } else {
+            const m = MODES.find((x) => x.id === state.mode) || MODES[0];
+            sp[curSection.key] = { heel: m.heel, toe: m.toe, mix: state.mix, name: curSection.name,
+                label: m.label + ' · ' + (curSection.name || 'section') };
+            flash('Pinned ' + m.label + ' to ' + (curSection.name || 'section'));
+        }
+        if (Object.keys(sp).length) pins[k] = sp; else delete pins[k];
+        try { localStorage.setItem(PINS_KEY, JSON.stringify(pins)); } catch (_) { /* ignore */ }
+        manualOverrideTone = null;
+        autoTick(true);
+    }
 
     function save() {
         const { mode, mix, feel, auto, autoNames, pedal, sw, pedalInvert } = state;
@@ -237,9 +288,21 @@
         render();
     }
 
+    // Auto only acts on the player screen: in the library the highway still holds the last
+    // song's tones, and an octave there would follow you around the menus.
+    function onPlayer() {
+        if (typeof document === 'undefined' || typeof document.getElementById !== 'function') return true;
+        const p = document.getElementById('player');
+        return !p || !p.classList || p.classList.contains('active');
+    }
+
+    function release() {
+        if (autoEngaged) { autoEngaged = false; state.on = false; apply(); render(); }
+    }
+
     function autoTick(forceRender) {
-        if (!state.auto) {
-            if (autoEngaged) { autoEngaged = false; state.on = false; apply(); render(); }
+        if (!state.auto || !onPlayer()) {
+            release();
             return;
         }
         const hw = window.highway;
@@ -249,12 +312,19 @@
         const base = (hw.getToneBase && hw.getToneBase()) || '';
         const changes = (hw.getToneChanges && hw.getToneChanges()) || [];
         const tone = toneAt(base, changes, t);
-        if (tone !== autoTone) {
-            autoTone = tone;
-            if (manualOverrideTone !== null && manualOverrideTone !== tone) manualOverrideTone = null;
+        let sections = [];
+        try { sections = (hw.getSections && hw.getSections()) || []; } catch (_) { sections = []; }
+        curSection = sectionAt(sections, t);
+        // The manual override lasts until the tone or the section changes.
+        const where = tone + '|' + (curSection ? curSection.key : '');
+        if (where !== autoTone) {
+            autoTone = where;
+            if (manualOverrideTone !== null && manualOverrideTone !== where) manualOverrideTone = null;
         }
         if (manualOverrideTone !== null) { if (forceRender) render(); return; }
-        const p = autoParamsFor(tone, pitchTones, state.autoNames && !songHasGear);
+        const pin = curSection ? songPins()[curSection.key] : null;
+        const p = pin ? { heel: pin.heel, toe: pin.toe, mix: pin.mix, label: pin.label }
+            : autoParamsFor(tone, pitchTones, state.autoNames && !songHasGear);
         const sigOld = JSON.stringify(autoParams);
         if (p) {
             autoParams = p;
@@ -277,13 +347,14 @@
         if (forceRender) render();
     }
 
+    // Stop / end: let go of an auto-engaged pedal but keep the song's tones. A Stop in the
+    // player returns to the start without a new song:ready, and Play must still find them.
+    // A new song replaces them in loadSongPitch.
     function songStopped() {
-        songSeq++;
-        pitchTones = {};
         autoTone = null;
         manualOverrideTone = null;
-        if (autoEngaged) { autoEngaged = false; state.on = false; apply(); }
         autoParams = null;
+        release();
         render();
     }
 
@@ -405,6 +476,15 @@
         au.style.color = state.auto ? '#e0f2fe' : '';
         au.title = 'Switch on by itself while the song’s Rocksmith tone uses a pitch pedal (whammy, octave, harmony), with that pedal’s interval and mix.'
             + (n ? ' This song: ' + Object.entries(pitchTones).map(([k, v]) => `${k === '$song' ? 'whole song' : k} ${v.semitones > 0 ? '+' : ''}${v.semitones} st ${Math.round(v.mix * 100)}%`).join(', ') : '');
+        const pinb = document.getElementById('wh-pin');
+        if (pinb) {
+            const sp = songPins();
+            const pinnedHere = !!(curSection && sp[curSection.key]);
+            const count = Object.keys(sp).length;
+            pinb.textContent = (pinnedHere ? 'Unpin' : 'Pin') + (count ? ` (${count})` : '');
+            pinb.title = (pinnedHere ? 'Stop auto-engaging in this section' : 'Auto-engage the current mode and mix in this chart section (this song and arrangement). Ctrl+Shift+W does the same.')
+                + (curSection ? ` Section: ${curSection.name || '?'}.` : '');
+        }
         const mb = document.getElementById('wh-midi');
         mb.textContent = 'MIDI' + (state.pedal || state.sw ? ' ●' : '');
         document.getElementById('wh-pedalwrap').style.display = state.pedal ? '' : 'none';
@@ -541,6 +621,8 @@
             if (open) { initMidi(); renderMidiMenu(); } else learning = null;
         });
         mb.id = 'wh-midi';
+        const pinb = btn('Pin', '', togglePin);
+        pinb.id = 'wh-pin';
         const menu = document.createElement('div');
         menu.id = 'wh-midimenu';
         menu.style.cssText = 'display:none;position:absolute;bottom:130%;left:0;z-index:60;padding:8px 10px;border-radius:8px;'
@@ -554,7 +636,7 @@
         fl.style.cssText = 'position:absolute;bottom:130%;right:0;padding:2px 6px;border-radius:4px;background:#ea580c;color:#fff;'
             + 'opacity:0;transition:opacity .3s;pointer-events:none;white-space:nowrap';
 
-        wrap.append(onb, md, mx, ml, au, pw, mb, info, menu, fl);
+        wrap.append(onb, md, mx, ml, au, pinb, pw, mb, info, menu, fl);
         bar.append(wrap);
         render();
     }
@@ -582,7 +664,9 @@
         window.registerShortcut({ key: 'w', description: 'Whammy on/off', scope: 'player',
             modifiers: { shift: false, ctrl: false, alt: false, meta: false }, handler: () => { toggle(); flash(state.on ? 'Whammy on' : 'Whammy off'); } });
         window.registerShortcut({ key: 'W', description: 'Whammy: next mode', scope: 'player',
-            modifiers: { shift: true }, handler: () => cycleMode(1) });
+            modifiers: { shift: true, ctrl: false, alt: false, meta: false }, handler: () => cycleMode(1) });
+        window.registerShortcut({ key: 'KeyW', description: 'Whammy: pin / unpin the current mode to this section', scope: 'player',
+            modifiers: { ctrl: true, shift: true, alt: false, meta: false }, handler: togglePin });
         return true;
     }
     if (!registerKeys()) {
@@ -592,10 +676,10 @@
 
     // ── Wiring ──────────────────────────────────────────────────────────────
     window.__whammy = {
-        state, set, toggle, cycleMode, apply, onMidi,
+        state, set, toggle, cycleMode, apply, onMidi, togglePin,
         get pitchTones() { return pitchTones; }, get autoParams() { return autoParams; },
         get autoEngaged() { return autoEngaged; }, reloadSong: loadSongPitch,
-        _helpers: { MODES, WINDOWS, toneAt, pitchFromName, autoParamsFor, engineParams, matchMidi },
+        _helpers: { MODES, WINDOWS, toneAt, sectionAt, pitchFromName, autoParamsFor, engineParams, matchMidi },
     };
     const bus = window.feedBack || window.slopsmith;
     if (bus && bus.on) {
