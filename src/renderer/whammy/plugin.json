@@ -1,0 +1,9 @@
+{
+    "id": "whammy",
+    "name": "Whammy",
+    "version": "1.0.0",
+    "description": "Whammy-style pitch pedal for the guitar you play: +/-1 and +/-2 octaves, harmony and detune, with a dry/wet mix. Runs in the native engine in front of the amp; note detection keeps judging what you fret. Toggle with W, an expression pedal or a footswitch, or let it switch on by itself in song sections whose Rocksmith tone uses a pitch pedal. Desktop app only.",
+    "bundled": true,
+    "script": "screen.js",
+    "routes": "routes.py"
+}

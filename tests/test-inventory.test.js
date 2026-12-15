@@ -29,7 +29,7 @@ const ALL = [
     'preset-swap-mute', 'renderer-capability-migration', 'renderer-iife-scope',
     'song-tone-lock', 'startup-missing-input', 'test-inventory', 'top-tones', 'live-retune-menu',
     'tone-automation-base-tone', 'tone-load-no-stall', 'tone-switcher-parity',
-    'window-bounds',
+    'whammy', 'window-bounds',
 ];
 
 function listTests(dir, rel = '') {
