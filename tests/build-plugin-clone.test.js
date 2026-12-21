@@ -15,6 +15,10 @@ const { spawnSync } = require('node:child_process');
 const SRC = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'build-common.sh'), 'utf8').replace(/\r\n/g, '\n');
 const FN = SRC.match(/^clone_slopsmith\(\) \{[\s\S]*?^\}$/m)[0];
 
+const ROOT = path.join(__dirname, '..');
+const VENDORED = Object.keys(JSON.parse(
+    fs.readFileSync(path.join(ROOT, 'vendor', 'plugins.json'), 'utf8')).plugins).sort();
+
 const EXPECTED_DIRS = [
     // Snapshot of every bundled plugin directory as of the untangler baseline.
     // Adding/removing a plugin is a deliberate edit to this list.
@@ -31,6 +35,7 @@ function run(failPattern = '', extraEnv = {}) {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'untangler-i006-'));
     const harness = `
 set -euo pipefail
+PROJECT_DIR="$PROJ"
 git() {
   local dest="\${@: -1}" url="\${@: -2:1}"
   if [[ -n "$FAIL" && "$url" == *"$FAIL"* ]]; then return 128; fi
@@ -42,7 +47,7 @@ clone_slopsmith "$TMPC/clone"
 echo "DIRS:$(cd "$TMPC/clone/plugins" && ls -1 | tr '\\n' ' ')"
 `;
     const r = spawnSync('bash', ['-c', harness], {
-        env: { ...process.env, FAIL: failPattern, TMPC: tmp.replace(/\\/g, '/'), GH_CLONE_TOKEN: '', ALLOW_MISSING_PLUGINS: '', ...extraEnv },
+        env: { ...process.env, FAIL: failPattern, PROJ: ROOT.replace(/\\/g, '/'), TMPC: tmp.replace(/\\/g, '/'), GH_CLONE_TOKEN: '', ALLOW_MISSING_PLUGINS: '', ...extraEnv },
         encoding: 'utf8',
         timeout: 30000,
     });
@@ -57,7 +62,8 @@ test('all clones succeed: every plugin lands in its expected directory', () => {
     const m = r.out.match(/Cloned (\d+) of (\d+) plugins/);
     assert.ok(m, r.out);
     assert.equal(m[1], m[2]);
-    assert.equal(r.dirs.length, Number(m[2]));
+    assert.match(r.out, new RegExp(`Copied ${VENDORED.length} vendored plugins`));
+    assert.equal(r.dirs.length, Number(m[2]) + VENDORED.length);
     assert.deepEqual(r.dirs, EXPECTED_DIRS);
     for (const d of r.dirs) assert.match(d, /^[a-z0-9_]+$/, `plugin dir "${d}" is not a valid module name`);
 });
@@ -77,6 +83,17 @@ test('ALLOW_MISSING_PLUGINS=1 keeps building without the missing plugin', () => 
     assert.match(r.err, /1 plugin\(s\) missing; continuing/);
     assert.equal(r.dirs.length, EXPECTED_DIRS.length - 1);
     assert.ok(!r.dirs.includes('scorecard'));
+});
+
+test('vendor/plugins matches vendor/plugins.json and every plugin is complete', () => {
+    const dir = path.join(ROOT, 'vendor', 'plugins');
+    assert.deepEqual(fs.readdirSync(dir).sort(), VENDORED);
+    for (const name of VENDORED) {
+        const m = JSON.parse(fs.readFileSync(path.join(dir, name, 'plugin.json'), 'utf8'));
+        for (const key of ['script', 'screen', 'routes']) {
+            if (typeof m[key] === 'string') assert.ok(fs.existsSync(path.join(dir, name, m[key])), `${name}: missing ${m[key]}`);
+        }
+    }
 });
 
 test('a failed core clone stops the build', () => {

@@ -1,0 +1,139 @@
+/*
+ * Edge-drag sustain resize in the READ-ONLY fretted roll (V4).
+ *
+ * A fretted part shown in the piano roll is edit-locked (no silent pitch/position
+ * writes) until the suggest-position writer lands. But a sustain edit is a
+ * DURATION change — it never changes what a note SOUNDS like, only how long it
+ * rings — so it should apply directly, exactly like the VA.5 position-cycle's
+ * `pitchPreserving` carve-out. This makes ResizeSustainCmd / ResizeSustainGroupCmd
+ * carry `pitchPreserving = true` so the edit lock passes them (and onMouseDown no
+ * longer suppresses the edge grab in the read-only roll).
+ *
+ * On main the resize commands are NOT pitchPreserving, so the edit lock blocks
+ * them in a read-only roll — these cases fail on main.
+ *
+ * Run: node tests/roll_edge_resize.test.mjs
+ */
+import assert from 'node:assert';
+import { ResizeSustainCmd, ResizeSustainGroupCmd } from '../src/commands.js';
+import { EditHistory } from '../src/history.js';
+import { _rollReadOnly } from '../src/keys.js';
+import {
+    _maxSustainBeforeCollisionPure, _resizeSustainsForDeltaPure,
+} from '../src/notes.js';
+import { lastStatus, seedState, trackHooks } from './_history_env.mjs';
+
+
+let pass = 0, fail = 0;
+function t(name, fn) {
+    try { fn(); pass++; console.log('  ok   ' + name); }
+    catch (e) { fail++; console.error('  FAIL ' + name + ': ' + (e && e.message)); }
+}
+
+// The locked-roll harness. EditHistory now imports _rollReadOnly for real, so the
+// lock is driven through actual state rather than a stubbed predicate: a part
+// named 'Lead' is fretted, and rollView puts it in the piano roll. That IS
+// _rollReadOnly() — asserted below, so the harness can't silently unlock.
+function makeEnv(seed) {
+    const S = seedState({
+        arrangements: [{ id: 'a1', name: 'Lead', notes: seed.map(n => ({ ...n })) }],
+        rollView: true,
+    });
+    assert.ok(_rollReadOnly(), 'harness precondition: the roll must be read-only');
+    trackHooks();
+    const env = { ResizeSustainCmd, ResizeSustainGroupCmd };
+    env.history = new EditHistory();
+    S.history = env.history;
+    return { S, env, notes: () => S.arrangements[0].notes };
+}
+
+// ── the flag itself ───────────────────────────────────────────────────────────
+t('ResizeSustainCmd and ResizeSustainGroupCmd both declare pitchPreserving', () => {
+    const { env } = makeEnv([{ time: 0, string: 3, fret: 1, sustain: 0.5 }]);
+    assert.strictEqual(new env.ResizeSustainCmd(0, 1.0).pitchPreserving, true, 'single');
+    assert.strictEqual(new env.ResizeSustainGroupCmd([0], [1.0]).pitchPreserving, true, 'group');
+});
+
+// ── it passes the read-only-roll lock (the whole point) ───────────────────────
+t('a single resize applies in the read-only fretted roll and round-trips', () => {
+    const { env, notes } = makeEnv([{ time: 0, string: 3, fret: 1, sustain: 0.5 }]);
+    env.history.exec(new env.ResizeSustainCmd(0, 1.25));
+    assert.strictEqual(notes()[0].sustain, 1.25, 'resize applied despite the lock');
+    assert.strictEqual(env.history.undo.length, 1, 'one undo step (lock passed via pitchPreserving)');
+    env.history.doUndo();
+    assert.strictEqual(notes()[0].sustain, 0.5, 'undo restored the original duration (undo also passes the lock)');
+    env.history.doRedo();
+    assert.strictEqual(notes()[0].sustain, 1.25, 'redo re-applied');
+});
+
+t('a group resize applies in the read-only fretted roll and round-trips', () => {
+    const { env, notes } = makeEnv([
+        { time: 0, string: 3, fret: 1, sustain: 0.5 },
+        { time: 0, string: 2, fret: 3, sustain: 0.5 },
+    ]);
+    env.history.exec(new env.ResizeSustainGroupCmd([0, 1], [1.0, 2.0]));
+    assert.deepStrictEqual(notes().map(n => n.sustain), [1.0, 2.0], 'both resized despite the lock');
+    assert.strictEqual(env.history.undo.length, 1);
+    env.history.doUndo();
+    assert.deepStrictEqual(notes().map(n => n.sustain), [0.5, 0.5], 'undo restored both durations');
+});
+
+// ── the lock is still REAL — only pitchPreserving passes ──────────────────────
+t('the read-only-roll lock still blocks an ordinary (non-pitchPreserving) command', () => {
+    const { env, notes } = makeEnv([{ time: 0, string: 3, fret: 1, sustain: 0.5 }]);
+    let ran = false;
+    env.history.exec({ exec() { ran = true; notes()[0].sustain = 9; }, rollback() {} });  // no pitchPreserving
+    assert.strictEqual(ran, false, 'an unflagged command stays inert in the locked roll');
+    assert.strictEqual(notes()[0].sustain, 0.5, 'nothing was written');
+    assert.strictEqual(env.history.undo.length, 0);
+    assert.match(lastStatus(), /read-only/, 'the user is told why (real _rollLockNotice)');
+});
+
+// ── group resize preserves per-member relative durations (does NOT flatten) ───
+// A chord whose members ring out for different lengths (e.g. imported GP data:
+// bass 1.0, top 0.5) must keep that relative difference when one edge is dragged
+// — the same delta applies to each member's OWN original sustain. The old code
+// computed one `anchorOrig + delta` and assigned it to every member, flattening
+// them; that regression fails here.
+const chordResize = { _resizeSustainsForDeltaPure, _maxSustainBeforeCollisionPure };
+
+t('group edge-drag preserves differing per-member sustains (not flattened)', () => {
+    // Two-member chord at t=0, no later same-string onsets ⇒ no collision cap.
+    const noteList = [
+        { time: 0, string: 3, fret: 1, sustain: 1.0 },
+        { time: 0, string: 2, fret: 3, sustain: 0.5 },
+    ];
+    const out = chordResize._resizeSustainsForDeltaPure(
+        noteList, [0, 1], [1.0, 0.5], 0.5);
+    assert.deepStrictEqual(out, [1.5, 1.0], 'each member shifted by the same delta');
+    assert.notStrictEqual(out[0], out[1], 'members are NOT flattened to one value');
+    assert.strictEqual(out[0] - out[1], 1.0 - 0.5, 'relative difference preserved');
+});
+
+t('single-note resize is unchanged (scalar orig, own clamp)', () => {
+    const noteList = [{ time: 0, string: 3, fret: 1, sustain: 0.5 }];
+    assert.deepStrictEqual(
+        chordResize._resizeSustainsForDeltaPure(noteList, [0], 0.5, 0.75),
+        [1.25], 'scalar orig broadcast, delta applied');
+    // clamps to ≥0
+    assert.deepStrictEqual(
+        chordResize._resizeSustainsForDeltaPure(noteList, [0], 0.5, -2),
+        [0], 'clamped to zero');
+});
+
+t('each member clamps independently to its own collision limit', () => {
+    // Member on string 3 has a later same-string onset at t=0.8 ⇒ cap 0.8.
+    // Member on string 2 is free ⇒ no cap. Same +1.0 delta from origs [0.2,0.2].
+    const noteList = [
+        { time: 0, string: 3, fret: 1, sustain: 0.2 },
+        { time: 0, string: 2, fret: 3, sustain: 0.2 },
+        { time: 0.8, string: 3, fret: 5, sustain: 0.2 },
+    ];
+    const out = chordResize._resizeSustainsForDeltaPure(
+        noteList, [0, 1], [0.2, 0.2], 1.0);
+    assert.deepStrictEqual(out, [0.8, 1.2],
+        'string-3 member stops at its collision limit; string-2 member keeps extending');
+});
+
+console.log(`\n${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);

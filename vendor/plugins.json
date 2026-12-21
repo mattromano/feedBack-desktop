@@ -1,0 +1,101 @@
+{
+  "_comment": "Plugins shipped from vendor/plugins/ (dev-only folders .claude, .specify, .github and .githooks left out). repo/commit: a public copy holding the exact source.",
+  "plugins": {
+    "bongocat": {
+      "repo": "get-flashbacks/feedback-plugin-bongocat",
+      "commit": "109d17af952f6c0942729551452707a0455c37ab"
+    },
+    "camera_director": {
+      "repo": "odntht/cameradirector_feedback",
+      "commit": "4cff58d304c17a9675c37122d451277480fe996e"
+    },
+    "editor": {
+      "repo": "get-flashbacks/feedBack-plugin-editor",
+      "commit": "5f4a6b5ed1f8b287887ac1dbb646fb2d0e516ba3"
+    },
+    "flappy_bend": {
+      "repo": "odntht/feedBack-plugin-flappy-bend",
+      "commit": "346f8bd2d97bba87dba5eef97ca3f54eb1616fa1"
+    },
+    "fretboard": {
+      "repo": "get-flashbacks/feedBack-plugin-fretboard",
+      "commit": "6a4c246d9417896a79763e5418ff708f17c08284"
+    },
+    "guitar_theory": {
+      "repo": "get-flashbacks/feedBack-plugin-guitar-theory",
+      "commit": "554f053e16aed6fc625958275d20d1514a9cb04d"
+    },
+    "invert_highway": {
+      "repo": "get-flashbacks/feedBack-plugin-invert-highway",
+      "commit": "15170409ae83b0e1c80c43242e4a0d36549c2c25"
+    },
+    "jumpingtab": {
+      "repo": "get-flashbacks/feedBack-plugin-jumpingtab",
+      "commit": "06db697d5793896b7a79f3e9cddf1c63310e5c58"
+    },
+    "loose_folder": {
+      "repo": "odntht/feedBack-plugin-loosefolder",
+      "commit": "ecf498ac0ae3b99bd023f3ac9fa277fbaaf1f164"
+    },
+    "midi": {
+      "repo": "get-flashbacks/feedBack-plugin-midi",
+      "commit": "44dd92ab50481cbd0850cf603f2af5b5672bc6ea"
+    },
+    "musicxml_import": {
+      "repo": "get-flashbacks/feedBack-plugin-musicxml-import",
+      "commit": "3195b37818746bd74b9f308c146d04587271a587"
+    },
+    "piano": {
+      "repo": "get-flashbacks/feedBack-plugin-piano",
+      "commit": "619a343da05886df8ee15695d81d2ef5cc87aaee"
+    },
+    "practice": {
+      "repo": "get-flashbacks/feedBack-plugin-practice",
+      "commit": "ce51819f2214390bb43c9237999371699e0fac03"
+    },
+    "sectionmap": {
+      "repo": "get-flashbacks/feedBack-plugin-sectionmap",
+      "commit": "33953e99369cc00de874672c235aa49f6e4ffb66"
+    },
+    "song_preview": {
+      "repo": "get-flashbacks/feedBack-plugin-song-preview",
+      "commit": "1ac4b6e1823c46f5bb8e7f4037fb344af25c0191"
+    },
+    "staffview": {
+      "repo": "get-flashbacks/feedBack-plugin-staffview",
+      "commit": "2929344a246555967fee9fd955037cd3dd9563ae"
+    },
+    "stem_splitter": {
+      "repo": "get-flashbacks/feedBack-plugin-stem-splitter",
+      "commit": "acf8dfecfeb19562a6a296c1576a2b1ac3050ed3"
+    },
+    "stepmode": {
+      "repo": "get-flashbacks/feedBack-plugin-stepmode",
+      "commit": "e32d24ca86705f560026157811613d856ba9072f"
+    },
+    "strum_fighter": {
+      "repo": "get-flashbacks/feedBack-plugin-strum-fighter",
+      "commit": "3b228d42445175d25c656a22225087c444325314"
+    },
+    "studio": {
+      "repo": "odntht/feedBack-plugin-studio",
+      "commit": "1b6eb760e026f066213dc009d376f6ae4098614d"
+    },
+    "tabview": {
+      "repo": "get-flashbacks/feedBack-plugin-tabview",
+      "commit": "1285844832f0da139287443a541b8d2f8121d73b"
+    },
+    "themes": {
+      "repo": "odntht/feedBack-plugin-themes",
+      "commit": "09c2488a70f2dad13944a02c2d0ce77186a940e1"
+    },
+    "tutorials": {
+      "repo": "get-flashbacks/feedBack-plugin-tutorials",
+      "commit": "d33de5078ac867a57176223de3e04b94c0581ee8"
+    },
+    "virtuoso": {
+      "repo": "get-flashbacks/feedBack-plugin-virtuoso",
+      "commit": "8436194ce45d745902513b2c576031bd2e4db1c9"
+    }
+  }
+}

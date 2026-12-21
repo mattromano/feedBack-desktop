@@ -16,6 +16,7 @@ Guitar Hero package included. People download one app from
 | Drums, Note Detect, Stems, Splitscreen | their mattromano forks | `custom` |
 | Lyrics Karaoke, Scorecard | their mattromano forks | `main` |
 | everything else | as listed in `scripts/build-common.sh` | |
+| 24 unmodified upstream plugins (editor, piano, studio, ...) | in this repo: `vendor/plugins/`, sources in `vendor/plugins.json` | |
 
 The Rock Band work (once on `feature/build-a-band-stage` in each repo) is on these main lines;
 that branch name is retired.

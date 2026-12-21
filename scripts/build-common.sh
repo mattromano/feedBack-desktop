@@ -131,51 +131,26 @@ clone_slopsmith() {
 	# plugin work in a feature-branch test build).
 	cd "$clone_dir/plugins"
 	local plugins=(
-		# mattromano build: every bundled plugin comes from our fork
-		# (mattromano/<same repo name>; upstream got-feedBack is inactive).
+		# mattromano build: the plugins we develop, each from our fork. The
+		# unmodified upstream ones ship from vendor/plugins/ (copied in below):
+		# got-feedBack's repos are no longer public.
 		# drums, multiplayer, nam-tone, notedetect, splitscreen and stems use the forks'
 		# `custom` branch (upstream main + our open PRs + custom: commits);
 		# the rest use the fork's default branch. Personal plugins ship
 		# in-tree in the core fork (mattromano/feedBack@custom, plugins/);
 		# desktop-only ones (live_retune) in src/renderer/ here.
-		mattromano/feedback-plugin-bongocat
 		mattromano/feedBack-plugin-drums@custom:drums
-		mattromano/feedBack-plugin-editor:editor
-		mattromano/feedBack-plugin-flappy-bend:flappy_bend
-		mattromano/feedBack-plugin-fretboard:fretboard
-		mattromano/feedBack-plugin-guitar-theory:guitar_theory
-		mattromano/feedBack-plugin-invert-highway:invert_highway
-		mattromano/feedBack-plugin-jumpingtab:jumpingtab
-		mattromano/feedBack-plugin-loosefolder:loose_folder
 		mattromano/feedBack-plugin-lyrics-karaoke:lyrics_karaoke
 		mattromano/feedBack-plugin-metronome:metronome
-		mattromano/feedBack-plugin-midi:midi
 		mattromano/feedBack-plugin-multiplayer@custom:multiplayer
-		mattromano/feedBack-plugin-musicxml-import:musicxml_import
 		mattromano/feedBack-plugin-nam-tone@custom:nam_tone
 		mattromano/feedBack-plugin-notedetect@custom:notedetect
-		mattromano/feedBack-plugin-piano:piano
-		mattromano/feedBack-plugin-practice:practice
-		mattromano/feedBack-plugin-sectionmap:sectionmap
-		mattromano/feedBack-plugin-song-preview:song_preview
 		mattromano/feedBack-plugin-splitscreen@custom:splitscreen
-		mattromano/feedBack-plugin-staffview:staffview
-		mattromano/feedBack-plugin-stem-splitter:stem_splitter
 		mattromano/feedBack-plugin-stems@custom:stems
-		mattromano/feedBack-plugin-stepmode:stepmode
-		mattromano/feedBack-plugin-strum-fighter:strum_fighter
-		mattromano/feedBack-plugin-studio:studio
-		mattromano/feedBack-plugin-tabview:tabview
-		mattromano/feedBack-plugin-themes:themes
 		mattromano/feedBack-plugin-transpose-chords:transpose_chords
-		mattromano/feedBack-plugin-tutorials:tutorials
-		mattromano/feedBack-plugin-virtuoso:virtuoso
 		# Rig Builder (NAM tone builder). Explicit dirname: the capital-B
 		# repo name doesn't match the lowercase prefix strip.
 		mattromano/feedBack-plugin-rig-builder:rig_builder
-		# Camera Director (3D-highway free camera); repo isn't under the
-		# feedback-plugin-* prefix, so give an explicit dirname matching the id.
-		mattromano/cameradirector_feedback:camera_director
 		# Our own plugins.
 		mattromano/feedBack-plugin-autotune:autotune
 		# Rock Band / Guitar Hero: 5-fret play and the band stage.
@@ -215,6 +190,22 @@ clone_slopsmith() {
 		fi
 	done
 
+	# Plugins kept in this repo (sources: vendor/plugins.json).
+	local vendored=0 vendor_plugin vendor_name
+	for vendor_plugin in "$PROJECT_DIR"/vendor/plugins/*/; do
+		vendor_name="$(basename "$vendor_plugin")"
+		if [[ ! -f "$vendor_plugin/plugin.json" ]]; then
+			echo "ERROR: no plugin.json in vendor/plugins/${vendor_name}" >&2
+			return 1
+		fi
+		if [[ -e "$clone_dir/plugins/$vendor_name" ]]; then
+			echo "ERROR: plugin ${vendor_name} is both cloned and in vendor/plugins" >&2
+			return 1
+		fi
+		cp -R "${vendor_plugin%/}" "$clone_dir/plugins/$vendor_name"
+		vendored=$((vendored + 1))
+	done
+
 	# Strip dangling symlinks from the bundled tree. Some plugins ship
 	# build-time symlinks into sources that aren't present at runtime (e.g.
 	# rig_builder's vst/src/racks/DPF -> DISTRHO framework). A broken symlink
@@ -231,6 +222,7 @@ clone_slopsmith() {
 
 	export SLOPSMITH_DIR="$clone_dir"
 	echo "Cloned ${cloned} of ${total} plugins"
+	echo "Copied ${vendored} vendored plugins"
 	# A missing plugin used to ship silently (the app just lacked it). Fail
 	# instead; ALLOW_MISSING_PLUGINS=1 keeps the old lenient behaviour for
 	# local/fork builds that cannot reach every plugin repo.

@@ -1,0 +1,9 @@
+{
+    "name": "feedback-plugin-editor",
+    "version": "1.8.0",
+    "private": true,
+    "scripts": {
+        "test": "node --test",
+        "lint": "npx --yes eslint@9.39.4 src tests"
+    }
+}
