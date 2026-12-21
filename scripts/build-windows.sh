@@ -57,6 +57,14 @@ install_system_deps() {
     fi
 }
 
+# Usage: extract_zip <zip> <dir>
+# GitHub's Windows runner image (2026-12) no longer ships `unzip`; the build
+# already needs Python, so use its zipfile module.
+extract_zip() {
+    mkdir -p "$2"
+    python3 -m zipfile -e "$1" "$2"
+}
+
 # Platform-specific: Bundle Python runtime
 bundle_python_impl() {
     # Windows: download embeddable Python
@@ -80,7 +88,7 @@ bundle_python_impl() {
     # mixed in with the freshly-extracted embeddable distribution.
     rm -rf "$PROJECT_DIR/resources/python"
     mkdir -p "$PROJECT_DIR/resources/python"
-    unzip -q /tmp/python-embed.zip -d "$PROJECT_DIR/resources/python/"
+    extract_zip /tmp/python-embed.zip "$PROJECT_DIR/resources/python/"
 
     # Enable site-packages by editing the ._pth file
     # IMPORTANT: On Windows embeddable Python, PYTHONPATH environment variable is IGNORED
@@ -186,7 +194,7 @@ bundle_binaries_impl() {
         "ffmpeg"; then
         exit 1
     fi
-    unzip -q /tmp/ffmpeg.zip -d /tmp/ffmpeg
+    extract_zip /tmp/ffmpeg.zip /tmp/ffmpeg
     # Validate the expected layout instead of `cp ... || true` — a broken
     # / changed zip layout would otherwise drop `ffmpeg.exe` silently and
     # surface as a less-direct error in `verify_bundled_binaries`.
@@ -226,7 +234,7 @@ bundle_binaries_impl() {
         "vgmstream-cli"; then
         exit 1
     fi
-    unzip -q /tmp/vgmstream.zip -d /tmp/vgmstream
+    extract_zip /tmp/vgmstream.zip /tmp/vgmstream
     VGMSTREAM_EXE="/tmp/vgmstream/vgmstream-cli.exe"
     shopt -s nullglob
     VGMSTREAM_DLLS=("/tmp/vgmstream"/*.dll)
@@ -258,7 +266,7 @@ bundle_binaries_impl() {
             "fluidsynth"; then
             exit 1
         fi
-        unzip -q /tmp/fluidsynth.zip -d /tmp/fluidsynth
+        extract_zip /tmp/fluidsynth.zip /tmp/fluidsynth
         FS_BIN=$(find /tmp/fluidsynth -name 'fluidsynth.exe' -type f | head -1)
         if [[ -n "$FS_BIN" ]]; then
             cp "$FS_BIN" "$PROJECT_DIR/resources/bin/"
